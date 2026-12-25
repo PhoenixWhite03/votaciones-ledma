@@ -1,0 +1,103 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import { votingService } from '@core/services/votingService';
+import type {
+  CategoriaConOpciones,
+  Evento,
+  MiembroElegible,
+  ResultadoEvento,
+} from '@core/types';
+import { VotingExperience } from '@theme/components';
+
+const { slug = '' } = Astro.params;
+const initialCode = Astro.url.searchParams.get('k');
+
+let evento: Evento | null = null;
+let categorias: CategoriaConOpciones[] = [];
+let elegibles: MiembroElegible[] = [];
+let initialResultados: ResultadoEvento | null = null;
+let loadError: string | null = null;
+
+try {
+  evento = await votingService.getEventoParaLectura(slug);
+  if (evento) {
+    const [cats, elig] = await Promise.all([
+      votingService.getCategoriasConOpciones(evento.id),
+      votingService.getElegiblesEvento(evento.slug),
+    ]);
+    categorias = cats;
+    elegibles = elig;
+
+    if (evento.resultados_publicos) {
+      initialResultados = await votingService
+        .getResultadosPublicos(evento.slug)
+        .catch(() => null);
+    }
+  }
+} catch (err) {
+  loadError =
+    err instanceof Error
+      ? err.message
+      : 'No se pudo cargar el evento desde Supabase.';
+}
+
+if (!evento && !loadError) {
+  Astro.response.status = 404;
+}
+---
+
+<BaseLayout
+  title={evento ? `${evento.titulo} // Boleta Oficial` : `Evento no encontrado // ${slug}`}
+  description={evento?.descripcion ?? 'Plataforma de votación secreta en tiempo real.'}
+>
+  {evento ? (
+    <VotingExperience
+      client:load
+      evento={evento}
+      categorias={categorias}
+      elegibles={elegibles}
+      initialCode={initialCode}
+      initialResultados={initialResultados}
+    />
+  ) : (
+    <main class="min-h-dvh flex flex-col justify-between bg-[var(--bg-primary)] px-5 py-12 md:px-10">
+      <header class="flex items-center justify-between">
+        <a
+          href="/"
+          class="font-mono-tech text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+        >
+          ← INICIO
+        </a>
+        <span class="font-mono-tech text-[11px] text-[var(--accent-alt)]">
+          {loadError ? 'ERROR DE CONEXIÓN' : '404 // NO ACTIVO'}
+        </span>
+      </header>
+
+      <section class="max-w-3xl mx-auto w-full py-16">
+        <p class="font-mono-tech text-xs text-[var(--accent)] mb-3">
+          SLUG // {slug}
+        </p>
+        <h1 class="font-display text-[clamp(2.8rem,9vw,6.5rem)] leading-[0.9]">
+          {loadError ? 'EVENTO NO DISPONIBLE' : 'EVENTO NO ENCONTRADO'}
+        </h1>
+        <p class="mt-5 text-[var(--text-muted)] leading-relaxed">
+          {loadError
+            ? `Verifica las variables PUBLIC_SUPABASE_URL y PUBLIC_SUPABASE_ANON_KEY en tu entorno. (${loadError})`
+            : 'Este evento no existe o la votación se encuentra cerrada actualmente.'}
+        </p>
+        <div class="mt-8 flex gap-3">
+          <a
+            href="/"
+            class="bg-[var(--accent)] text-[var(--accent-ink)] px-6 py-3.5 font-mono-tech text-xs font-bold"
+          >
+            VOLVER AL INICIO
+          </a>
+        </div>
+      </section>
+
+      <footer class="font-mono-tech text-[10px] text-[var(--text-muted)]">
+        VELADA-2027 // ASTRO SSR
+      </footer>
+    </main>
+  )}
+</BaseLayout>

@@ -1,0 +1,132 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import { votingService } from '@core/services/votingService';
+import type { Evento } from '@core/types';
+
+let eventos: Evento[] = [];
+let dbError: string | null = null;
+
+try {
+  eventos = await votingService.getEventosActivos();
+} catch (err) {
+  dbError = err instanceof Error ? err.message : null;
+}
+
+const primarySlug = eventos[0]?.slug ?? 'lideres-2027';
+---
+
+<BaseLayout
+  title="Votaciones y Consultas // Equipo Líder 2027"
+  description="Cartelera oficial de votación y consulta de liderazgo en tiempo real."
+>
+  <main class="min-h-dvh flex flex-col justify-between bg-[var(--bg-primary)]">
+    <header class="hairline-b px-5 py-4 md:px-10 flex items-center justify-between gap-4">
+      <div class="font-mono-tech text-[11px] text-[var(--text-muted)]">
+        PLATAFORMA // VOTACIÓN EN TIEMPO REAL
+      </div>
+      <div class="flex items-center gap-3">
+        <span class="inline-flex items-center gap-2 font-mono-tech text-[11px] text-[var(--text-primary)]">
+          <span class="inline-block size-2 bg-[var(--accent)]" aria-hidden="true"></span>
+          VOTO SECRETO
+        </span>
+        <a
+          href="/admin"
+          class="font-mono-tech text-[10px] px-2.5 py-1 hairline-strong text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors"
+        >
+          ADMIN
+        </a>
+      </div>
+    </header>
+
+    <section class="px-5 py-14 md:px-10 md:py-20 max-w-6xl w-full mx-auto">
+      <p class="font-mono-tech text-xs text-[var(--accent)] mb-5">
+        PLATAFORMA AGNÓSTICA // EVENTOS ACTIVOS
+      </p>
+      <h1 class="font-display text-[clamp(3.25rem,11vw,8.5rem)] leading-[0.88] tracking-tight text-[var(--text-primary)]">
+        ELECCIÓN DEL
+        <br />
+        EQUIPO LÍDER
+        <span class="text-[var(--accent)]"> 2027</span>
+      </h1>
+      <p class="mt-7 max-w-xl text-base md:text-lg text-[var(--text-muted)] leading-relaxed">
+        Votación oficial en tiempo real con papeleta secreta, perfiles extendidos
+        y encuestas consultivas sobre el censo elegible.
+      </p>
+
+      {eventos.length > 0 ? (
+        <div class="mt-10 grid grid-cols-1 md:grid-cols-2 border-t border-l border-[var(--border-rigid)]">
+          {eventos.map((ev, idx) => (
+            <div class="hairline-r hairline-b p-6 bg-[var(--bg-surface)] flex flex-col justify-between gap-6">
+              <div>
+                <div class="flex items-center justify-between gap-2 mb-3">
+                  <span class="font-mono-tech text-[10px] px-2 py-0.5 bg-[var(--accent)] text-[var(--accent-ink)] font-bold">
+                    {String(idx + 1).padStart(2, '0')} // ACTIVO
+                  </span>
+                  {ev.resultados_publicos && (
+                    <span class="font-mono-tech text-[10px] text-[var(--accent)]">
+                      RESULTADOS EN VIVO
+                    </span>
+                  )}
+                </div>
+                <h2 class="font-display text-3xl md:text-4xl leading-[0.95]">
+                  {ev.titulo}
+                </h2>
+                {ev.descripcion && (
+                  <p class="mt-3 text-sm text-[var(--text-muted)] leading-relaxed">
+                    {ev.descripcion}
+                  </p>
+                )}
+              </div>
+
+              <div class="flex flex-wrap gap-2.5">
+                <a
+                  href={`/${ev.slug}`}
+                  class="inline-flex items-center justify-center bg-[var(--accent)] text-[var(--accent-ink)] font-mono-tech text-xs font-bold px-5 py-3.5 hover:opacity-90 transition-opacity"
+                >
+                  ENTRAR A LA BOLETA →
+                </a>
+                <a
+                  href={`/${ev.slug}/cargos`}
+                  class="inline-flex items-center justify-center hairline-strong text-[var(--text-primary)] font-mono-tech text-xs px-5 py-3.5 hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
+                >
+                  GUÍA DE CARGOS
+                </a>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div class="mt-10 space-y-5">
+          <div class="flex flex-wrap gap-3">
+            <a
+              href={`/${primarySlug}`}
+              class="inline-flex items-center justify-center bg-[var(--accent)] text-[var(--accent-ink)] font-mono-tech text-xs font-bold px-6 py-4 hover:opacity-90 transition-opacity"
+            >
+              ENTRAR A /{primarySlug} →
+            </a>
+            <a
+              href={`/${primarySlug}/cargos`}
+              class="inline-flex items-center justify-center hairline-strong text-[var(--text-primary)] font-mono-tech text-xs px-6 py-4 hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
+            >
+              GUÍA DE CARGOS
+            </a>
+          </div>
+          {dbError && (
+            <p class="font-mono-tech text-[10px] text-[var(--text-muted)]">
+              CONEXIÓN A SUPABASE PENDIENTE: configura `.env` y ejecuta `supabase/schema.sql`.
+            </p>
+          )}
+        </div>
+      )}
+    </section>
+
+    <footer class="hairline-t px-5 py-5 md:px-10 flex flex-wrap items-center justify-between gap-4">
+      <span class="font-mono-tech text-[11px] text-[var(--text-muted)]">
+        TEMA ACTIVO // VELADA-2027
+      </span>
+      <span class="font-mono-tech text-[11px] text-[var(--text-muted)]">
+        ASTRO SSR · REACT · GSAP · SUPABASE
+      </span>
+    </footer>
+  </main>
+</BaseLayout>

@@ -1,0 +1,58 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import {
+  ADMIN_COOKIE_NAME,
+  verifyAdminSessionToken,
+} from '@core/services/adminAuth';
+import { adminService } from '@core/services/adminService';
+import type { AdminDashboardData } from '@core/types';
+import { AdminApp } from '../../components/admin/AdminApp';
+import { AdminLogin } from '../../components/admin/AdminLogin';
+
+const token = Astro.cookies.get(ADMIN_COOKIE_NAME)?.value;
+const session = await verifyAdminSessionToken(token).catch(() => null);
+
+let initialData: AdminDashboardData | null = null;
+let serverError: string | null = null;
+
+if (session) {
+  try {
+    initialData = await adminService.getDashboardData();
+  } catch (err) {
+    serverError =
+      err instanceof Error ? err.message : 'Error cargando datos del panel.';
+  }
+}
+
+const siteUrl =
+  (import.meta.env.PUBLIC_SITE_URL as string | undefined)?.trim() ||
+  Astro.url.origin;
+---
+
+<BaseLayout title="Panel Admin // Votaciones en Tiempo Real">
+  {!session ? (
+    <AdminLogin client:load />
+  ) : initialData ? (
+    <AdminApp client:load initialData={initialData} siteUrl={siteUrl} />
+  ) : (
+    <main class="min-h-dvh flex items-center justify-center p-6 bg-[var(--bg-primary)]">
+      <div class="max-w-lg w-full hairline-strong bg-[var(--bg-surface)] p-6 space-y-4">
+        <p class="font-mono-tech text-xs text-[var(--accent-alt)]">
+          ERROR DE SERVIDOR SSR
+        </p>
+        <h1 class="font-display text-3xl leading-none">
+          NO SE PUDO CARGAR EL PANEL
+        </h1>
+        <p class="text-sm text-[var(--text-muted)]">
+          {serverError ?? 'Verifica SUPABASE_SERVICE_ROLE_KEY y PUBLIC_SUPABASE_URL.'}
+        </p>
+        <a
+          href="/admin"
+          class="inline-flex bg-[var(--accent)] text-[var(--accent-ink)] px-5 py-3 font-mono-tech text-xs font-bold"
+        >
+          REINTENTAR
+        </a>
+      </div>
+    </main>
+  )}
+</BaseLayout>

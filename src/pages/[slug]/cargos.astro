@@ -1,0 +1,145 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import { votingService } from '@core/services/votingService';
+import type { CategoriaConOpciones, Evento } from '@core/types';
+
+const { slug = '' } = Astro.params;
+
+let evento: Evento | null = null;
+let categorias: CategoriaConOpciones[] = [];
+let loadError: string | null = null;
+
+try {
+  evento = await votingService.getEventoParaLectura(slug);
+  if (evento) {
+    categorias = await votingService.getCategoriasConOpciones(evento.id);
+  }
+} catch (err) {
+  loadError = err instanceof Error ? err.message : 'Error cargando cargos.';
+}
+
+if (!evento && !loadError) {
+  Astro.response.status = 404;
+}
+---
+
+<BaseLayout
+  title={evento ? `Cargos y Funciones // ${evento.titulo}` : `Cargos // ${slug}`}
+  description="Guía editorial con todos los cargos oficiales y encuestas consultivas del evento."
+>
+  <main class="min-h-dvh flex flex-col justify-between bg-[var(--bg-primary)]">
+    <header class="sticky top-0 z-30 hairline-b bg-[var(--bg-primary)]/95 backdrop-blur-sm px-4 py-3.5 md:px-10 flex items-center justify-between gap-4">
+      <a
+        href={`/${slug}`}
+        class="font-mono-tech text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
+      >
+        ← VOLVER A LA BOLETA
+      </a>
+      <span class="font-mono-tech text-[11px] text-[var(--accent)]">
+        GUÍA EDITORIAL // {slug}
+      </span>
+    </header>
+
+    {evento ? (
+      <section class="flex-1 w-full max-w-5xl mx-auto px-4 py-12 md:px-10 md:py-16">
+        <p class="font-mono-tech text-xs text-[var(--accent)] mb-3">
+          {evento.titulo.toUpperCase()} // RESPONSABILIDADES
+        </p>
+        <h1 class="font-display text-[clamp(3rem,9vw,6.8rem)] leading-[0.88]">
+          CARGOS Y
+          <br />
+          FUNCIONES
+        </h1>
+        {evento.descripcion && (
+          <p class="mt-5 max-w-2xl text-base md:text-lg text-[var(--text-muted)] leading-relaxed">
+            {evento.descripcion}
+          </p>
+        )}
+
+        <div class="mt-12 border-t border-[var(--border-rigid)]">
+          {categorias.map((cat, idx) => (
+            <article class="py-10 hairline-b grid grid-cols-1 md:grid-cols-12 gap-6">
+              <div class="md:col-span-5 space-y-3">
+                <div class="flex items-center gap-2">
+                  <span class="font-mono-tech text-[10px] px-2 py-0.5 bg-[var(--accent)] text-[var(--accent-ink)] font-bold">
+                    {String(idx + 1).padStart(2, '0')}
+                  </span>
+                  <span class="font-mono-tech text-[10px] text-[var(--accent)]">
+                    {cat.etiqueta_tipo}
+                  </span>
+                </div>
+                <h2 class="font-display text-4xl md:text-5xl leading-[0.92]">
+                  {cat.titulo}
+                </h2>
+                {cat.descripcion && (
+                  <p class="text-sm md:text-base text-[var(--text-muted)] leading-relaxed">
+                    {cat.descripcion}
+                  </p>
+                )}
+              </div>
+
+              <div class="md:col-span-7 space-y-5">
+                {cat.funciones_detalladas ? (
+                  <div class="p-5 md:p-6 hairline-all bg-[var(--bg-surface)]">
+                    <p class="font-mono-tech text-[10px] text-[var(--accent)] mb-3">
+                      FUNCIONES DETALLADAS
+                    </p>
+                    <p class="text-sm md:text-base text-[var(--text-primary)] leading-relaxed whitespace-pre-line">
+                      {cat.funciones_detalladas}
+                    </p>
+                  </div>
+                ) : (
+                  <div class="p-5 hairline-all bg-[var(--bg-surface)] font-mono-tech text-xs text-[var(--text-muted)]">
+                    SIN FUNCIONES DETALLADAS ADICIONALES.
+                  </div>
+                )}
+
+                {cat.modo_votacion === 'oficial' && (
+                  <div>
+                    <p class="font-mono-tech text-[10px] text-[var(--text-muted)] mb-2">
+                      CANDIDATOS POSTULADOS
+                    </p>
+                    <div class="flex flex-wrap gap-2">
+                      {cat.opciones
+                        .filter((o) => !o.es_voto_blanco)
+                        .map((op) => (
+                          <a
+                            href={`/${slug}/candidato/${op.id}`}
+                            class="px-3 py-1.5 hairline-strong font-mono-tech text-[11px] text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
+                          >
+                            {op.nombre} →
+                          </a>
+                        ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+
+        <div class="mt-10">
+          <a
+            href={`/${slug}`}
+            class="inline-flex items-center justify-center bg-[var(--accent)] text-[var(--accent-ink)] px-7 py-4 font-mono-tech text-xs font-bold hover:opacity-90"
+          >
+            IR A LA BOLETA OFICIAL →
+          </a>
+        </div>
+      </section>
+    ) : (
+      <section class="flex-1 max-w-4xl mx-auto px-5 py-20 w-full">
+        <h1 class="font-display text-5xl">
+          {loadError ? 'ERROR DE CONEXIÓN' : 'EVENTO NO ENCONTRADO'}
+        </h1>
+        <p class="mt-4 text-[var(--text-muted)]">
+          {loadError ?? 'No encontramos cargos activos para este evento.'}
+        </p>
+      </section>
+    )}
+
+    <footer class="hairline-t px-4 py-4 md:px-10 font-mono-tech text-[10px] text-[var(--text-muted)]">
+      VELADA-2027 // GUÍA PÚBLICA DE CARGOS
+    </footer>
+  </main>
+</BaseLayout>
