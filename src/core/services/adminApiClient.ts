@@ -166,4 +166,11 @@ export const adminApiClient = {
     });
     return data.url;
   },
+
+  async deletePhoto(url: string): Promise<{ ok: boolean; deleted: boolean }> {
+    return requestJson('/api/admin/upload', {
+      method: 'DELETE',
+      body: JSON.stringify({ url }),
+    });
+  },
 };

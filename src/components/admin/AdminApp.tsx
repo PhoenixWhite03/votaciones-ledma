@@ -3,7 +3,7 @@
  * Consume exclusivamente `adminApiClient` (endpoints SSR `/api/admin/*`).
  */
 
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 import { ExternalLink, LogOut, Plus } from 'lucide-react';
 import type { AdminDashboardData } from '@core/types';
 import { adminApiClient } from '@core/services/adminApiClient';
@@ -43,7 +43,7 @@ export function AdminApp({ initialData, siteUrl }: AdminAppProps) {
     }
   };
 
-  const handleCreateEvento = async (e: FormEvent) => {
+  const handleCreateEvento = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!newTitle.trim() || !newSlug.trim()) return;
     setError(null);

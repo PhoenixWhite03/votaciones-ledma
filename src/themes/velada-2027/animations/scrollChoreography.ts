@@ -6,15 +6,20 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { prefersReducedMotion } from './stageAnimations';
 
-if (typeof window !== 'undefined') {
+let scrollTriggerRegistered = false;
+
+function ensureScrollTriggerRegistered(): void {
+  if (typeof window === 'undefined' || scrollTriggerRegistered) return;
   gsap.registerPlugin(ScrollTrigger);
+  scrollTriggerRegistered = true;
 }
 
 /**
  * Anima la entrada sutil de cada sección de la boleta al hacer scroll.
  */
 export function setupCategoryScrollTriggers(containerEl: HTMLElement | null): void {
-  if (!containerEl || prefersReducedMotion()) return;
+  if (typeof window === 'undefined' || !containerEl || prefersReducedMotion()) return;
+  ensureScrollTriggerRegistered();
 
   const sections = gsap.utils.toArray<HTMLElement>('[data-scroll-section]', containerEl);
   if (sections.length === 0) return;

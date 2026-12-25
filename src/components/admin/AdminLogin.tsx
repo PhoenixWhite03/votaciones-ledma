@@ -2,7 +2,7 @@
  * Acceso al panel `/admin` validado contra `ADMIN_PASSWORD` vía cookie SSR HTTP-only.
  */
 
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 import { Lock } from 'lucide-react';
 import { adminApiClient } from '@core/services/adminApiClient';
 
@@ -11,7 +11,7 @@ export function AdminLogin() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!password.trim()) return;
 

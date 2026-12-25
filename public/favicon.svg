@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Votaciones LEDMA">
+  <rect width="64" height="64" fill="#0B0B0D"/>
+  <rect x="4" y="4" width="56" height="56" fill="none" stroke="rgba(245,245,240,0.22)" stroke-width="2"/>
+  <path d="M16 18h10l12 28h-10L16 18Z" fill="#F5F5F0"/>
+  <path d="M38 18h10L38 46H28l10-28Z" fill="#E5FF00"/>
+</svg>

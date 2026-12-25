@@ -18,20 +18,24 @@ let elegibles: MiembroElegible[] = [];
 let initialResultados: ResultadoEvento | null = null;
 let loadError: string | null = null;
 
-try {
-  evento = await votingService.getEventoParaLectura(slug);
-  if (evento) {
-    const [cats, elig] = await Promise.all([
-      votingService.getCategoriasConOpciones(evento.id),
-      votingService.getElegiblesEvento(evento.slug),
-    ]);
-    categorias = cats;
-    elegibles = elig;
+const isInvalidAssetSlug = !slug || slug.includes('.');
 
-    if (evento.resultados_publicos) {
-      initialResultados = await votingService
-        .getResultadosPublicos(evento.slug)
-        .catch(() => null);
+try {
+  if (!isInvalidAssetSlug) {
+    evento = await votingService.getEventoParaLectura(slug);
+    if (evento) {
+      const [cats, elig] = await Promise.all([
+        votingService.getCategoriasConOpciones(evento.id),
+        votingService.getElegiblesEvento(evento.slug),
+      ]);
+      categorias = cats;
+      elegibles = elig;
+
+      if (evento.resultados_publicos) {
+        initialResultados = await votingService
+          .getResultadosPublicos(evento.slug)
+          .catch(() => null);
+      }
     }
   }
 } catch (err) {
@@ -49,6 +53,7 @@ if (!evento && !loadError) {
 <BaseLayout
   title={evento ? `${evento.titulo} // Boleta Oficial` : `Evento no encontrado // ${slug}`}
   description={evento?.descripcion ?? 'Plataforma de votación secreta en tiempo real.'}
+  ogType="website"
 >
   {evento ? (
     <VotingExperience

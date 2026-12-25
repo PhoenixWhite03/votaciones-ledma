@@ -25,7 +25,12 @@ if (!evento && !loadError) {
 
 <BaseLayout
   title={evento ? `Cargos y Funciones // ${evento.titulo}` : `Cargos // ${slug}`}
-  description="Guía editorial con todos los cargos oficiales y encuestas consultivas del evento."
+  description={
+    evento?.descripcion
+      ? `Guía editorial de cargos y funciones para ${evento.titulo}. ${evento.descripcion}`
+      : 'Guía editorial con todos los cargos oficiales y encuestas consultivas del evento.'
+  }
+  ogType="website"
 >
   <main class="min-h-dvh flex flex-col justify-between bg-[var(--bg-primary)]">
     <header class="sticky top-0 z-30 hairline-b bg-[var(--bg-primary)]/95 backdrop-blur-sm px-4 py-3.5 md:px-10 flex items-center justify-between gap-4">

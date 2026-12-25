@@ -496,16 +496,49 @@ export const adminService = {
     return data.publicUrl;
   },
 
-  async eliminarFotoStorage(publicUrl: string): Promise<void> {
+  async eliminarFotoStorage(publicUrl: string): Promise<boolean> {
     const marker = `/storage/v1/object/public/${STORAGE_BUCKET}/`;
     const idx = publicUrl.indexOf(marker);
-    if (idx === -1) return;
+    if (idx === -1) return false;
 
     const path = decodeURIComponent(publicUrl.slice(idx + marker.length).split('?')[0]);
-    if (!path) return;
+    if (!path) return false;
 
     const supabase = getSupabaseAdminClient();
-    await supabase.storage.from(STORAGE_BUCKET).remove([path]);
+    const cleanUrl = publicUrl.trim();
+
+    // Evitar borrar archivos físicos todavía referenciados por otro miembro u opción
+    const [mUrl, mGal, oUrl, oGal] = await Promise.all([
+      supabase
+        .from('miembros_evento')
+        .select('id', { count: 'exact', head: true })
+        .eq('foto_url', cleanUrl),
+      supabase
+        .from('miembros_evento')
+        .select('id', { count: 'exact', head: true })
+        .contains('galeria_fotos', [{ url: cleanUrl }]),
+      supabase
+        .from('opciones')
+        .select('id', { count: 'exact', head: true })
+        .eq('foto_url', cleanUrl),
+      supabase
+        .from('opciones')
+        .select('id', { count: 'exact', head: true })
+        .contains('galeria_fotos', [{ url: cleanUrl }]),
+    ]);
+
+    const refError = mUrl.error || mGal.error || oUrl.error || oGal.error;
+    if (refError) throw refError;
+
+    const totalRefs =
+      (mUrl.count ?? 0) + (mGal.count ?? 0) + (oUrl.count ?? 0) + (oGal.count ?? 0);
+    if (totalRefs > 0) {
+      return false;
+    }
+
+    const { error } = await supabase.storage.from(STORAGE_BUCKET).remove([path]);
+    if (error) throw error;
+    return true;
   },
 
   // ---------------------------------------------------------------------------

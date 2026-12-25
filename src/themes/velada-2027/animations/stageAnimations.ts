@@ -6,8 +6,12 @@
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
 
-if (typeof window !== 'undefined') {
+let gsapClientReady = false;
+
+function ensureGsapClient(): void {
+  if (typeof window === 'undefined' || gsapClientReady) return;
   gsap.registerPlugin(useGSAP);
+  gsapClientReady = true;
 }
 
 export function prefersReducedMotion(): boolean {
@@ -22,7 +26,8 @@ export function animateStageCandidateSwap(
   containerEl: HTMLElement | null,
   direction: 1 | -1 = 1,
 ): gsap.core.Timeline | null {
-  if (!containerEl) return null;
+  if (typeof window === 'undefined' || !containerEl) return null;
+  ensureGsapClient();
 
   const portrait = containerEl.querySelector('[data-stage-portrait]');
   const meta = containerEl.querySelector('[data-stage-meta]');
@@ -86,7 +91,8 @@ export function animatePoseCrossfade(
   hoverImgEl: HTMLElement | null,
   active: boolean,
 ): gsap.core.Tween | null {
-  if (!hoverImgEl) return null;
+  if (typeof window === 'undefined' || !hoverImgEl) return null;
+  ensureGsapClient();
 
   gsap.killTweensOf(hoverImgEl);
 
@@ -114,7 +120,8 @@ export function animateConfirmStamp(
   buttonEl: HTMLElement | null,
   stampEl?: HTMLElement | null,
 ): gsap.core.Timeline | null {
-  if (prefersReducedMotion()) return null;
+  if (typeof window === 'undefined' || prefersReducedMotion()) return null;
+  ensureGsapClient();
 
   const tl = gsap.timeline();
 

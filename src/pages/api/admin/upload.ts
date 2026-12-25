@@ -22,3 +22,22 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     return jsonResponse({ error: extractErrorMessage(err) }, 400);
   }
 };
+
+export const DELETE: APIRoute = async ({ request, cookies }) => {
+  const denied = await requireAdmin(cookies);
+  if (denied) return denied;
+
+  try {
+    const body = (await request.json().catch(() => ({}))) as { url?: string };
+    const url = typeof body.url === 'string' ? body.url.trim() : '';
+
+    if (!url) {
+      return jsonResponse({ error: 'Falta la URL de la imagen a eliminar.' }, 400);
+    }
+
+    const deleted = await adminService.eliminarFotoStorage(url);
+    return jsonResponse({ ok: true, deleted });
+  } catch (err) {
+    return jsonResponse({ error: extractErrorMessage(err) }, 400);
+  }
+};

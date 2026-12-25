@@ -33,6 +33,8 @@ export function PhotoGalleryManager({
 }: PhotoGalleryManagerProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [photos, setPhotos] = useState<FotoGaleriaItem[]>(initialPhotos);
+  const [removedUrls, setRemovedUrls] = useState<string[]>([]);
+  const [uploadedThisSession, setUploadedThisSession] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -50,6 +52,8 @@ export function PhotoGalleryManager({
         const url = await adminApiClient.uploadPhoto(file, folder);
         uploadedUrls.push(url);
       }
+
+      setUploadedThisSession((prev) => [...prev, ...uploadedUrls]);
 
       setPhotos((prev) => {
         const next = [...prev];
@@ -84,6 +88,7 @@ export function PhotoGalleryManager({
   };
 
   const handleRemove = (url: string) => {
+    setRemovedUrls((prev) => (prev.includes(url) ? prev : [...prev, url]));
     setPhotos((prev) => {
       const filtered = prev.filter((item) => item.url !== url);
       if (filtered.length > 0 && !filtered.some((item) => item.rol === 'principal')) {
@@ -93,12 +98,30 @@ export function PhotoGalleryManager({
     });
   };
 
+  const handleCancel = async () => {
+    const initialSet = new Set(initialPhotos.map((p) => p.url));
+    const orphans = uploadedThisSession.filter((url) => !initialSet.has(url));
+    if (orphans.length > 0) {
+      await Promise.allSettled(orphans.map((url) => adminApiClient.deletePhoto(url)));
+    }
+    onClose();
+  };
+
   const handleSave = async () => {
     setSaving(true);
     setError(null);
     try {
       const principalUrl = syncPrincipalFotoUrl(photos);
       await onSave(photos, principalUrl);
+
+      const currentSet = new Set(photos.map((p) => p.url));
+      const urlsToDelete = removedUrls.filter((url) => !currentSet.has(url));
+      if (urlsToDelete.length > 0) {
+        await Promise.allSettled(
+          urlsToDelete.map((url) => adminApiClient.deletePhoto(url)),
+        );
+      }
+
       onClose();
     } catch (err) {
       setError(
@@ -129,8 +152,9 @@ export function PhotoGalleryManager({
           </div>
           <button
             type="button"
-            onClick={onClose}
-            className="p-2 hairline-strong text-[var(--text-primary)] hover:border-[var(--accent)]"
+            disabled={saving || uploading}
+            onClick={() => void handleCancel()}
+            className="p-2 hairline-strong text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-45"
             aria-label="Cerrar gestor de fotos"
           >
             <X className="size-4" />
@@ -241,8 +265,9 @@ export function PhotoGalleryManager({
           <div className="flex gap-2">
             <button
               type="button"
-              onClick={onClose}
-              className="px-4 py-2.5 hairline-strong font-mono-tech text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              disabled={saving || uploading}
+              onClick={() => void handleCancel()}
+              className="px-4 py-2.5 hairline-strong font-mono-tech text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-45"
             >
               CANCELAR
             </button>

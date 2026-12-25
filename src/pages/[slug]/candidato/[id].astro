@@ -34,10 +34,16 @@ const galleryPhotos = detail ? getGalleryPhotos(detail.opcion.galeria_fotos) : [
 <BaseLayout
   title={
     detail
-      ? `${detail.opcion.nombre} // ${detail.categoria.titulo}`
+      ? `${detail.opcion.nombre} — ${detail.categoria.titulo}`
       : `Perfil no encontrado // ${slug}`
   }
-  description={detail?.opcion.detalle ?? 'Perfil y propuestas del candidato postulado.'}
+  description={
+    detail?.opcion.detalle ||
+    detail?.opcion.bio_extendida ||
+    'Perfil y propuestas del candidato postulado.'
+  }
+  ogType="profile"
+  ogImage={principalUrl}
 >
   <main class="min-h-dvh flex flex-col justify-between bg-[var(--bg-primary)]">
     <header class="sticky top-0 z-30 hairline-b bg-[var(--bg-primary)]/95 backdrop-blur-sm px-4 py-3.5 md:px-10 flex items-center justify-between gap-4">

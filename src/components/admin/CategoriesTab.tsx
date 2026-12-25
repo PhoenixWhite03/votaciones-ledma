@@ -4,7 +4,7 @@
  * y gestor visual de `galeria_fotos` por candidato.
  */
 
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 import { Image, Plus, Save, Trash2, UserPlus } from 'lucide-react';
 import type {
   CategoriaConOpciones,
@@ -66,7 +66,7 @@ export function CategoriesTab({
 
   const elegibles = miembros.filter((m) => m.es_elegible);
 
-  const handleCreateCategoria = async (e: FormEvent) => {
+  const handleCreateCategoria = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!newTitulo.trim()) return;
     setSaving(true);
