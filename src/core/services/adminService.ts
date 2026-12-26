@@ -11,9 +11,11 @@ import type {
   AdminDashboardData,
   Categoria,
   CategoriaConOpciones,
+  CopiarCensoResult,
   CrearCategoriaInput,
   CrearEventoInput,
   CrearOpcionInput,
+  EliminarEventoResult,
   Evento,
   ImportacionMiembroInput,
   MiembroEvento,
@@ -22,6 +24,8 @@ import type {
   PresentacionCandidato,
   PresentacionCategoria,
   PresentacionData,
+  ReiniciarUrnaInput,
+  ReiniciarUrnaResult,
   ResultadoEvento,
 } from '../types';
 import { normalizeGaleriaFotos, syncPrincipalFotoUrl } from '../utils/photos';
@@ -806,6 +810,247 @@ export const adminService = {
       quorum: resultados.quorum,
       categorias,
       generated_at: new Date().toISOString(),
+    };
+  },
+
+  // ---------------------------------------------------------------------------
+  // Zona de Peligro: Reiniciar Urna / Eliminar Evento
+  // ---------------------------------------------------------------------------
+  async reiniciarUrna(
+    eventoId: string,
+    confirmSlug: string,
+    opts?: ReiniciarUrnaInput,
+  ): Promise<ReiniciarUrnaResult> {
+    const supabase = getSupabaseAdminClient();
+    const { data: evento, error: eventoError } = await supabase
+      .from('eventos')
+      .select('id, slug')
+      .eq('id', eventoId)
+      .maybeSingle();
+
+    if (eventoError) throw eventoError;
+    if (!evento) {
+      throw new Error('El evento solicitado no existe.');
+    }
+    if (evento.slug !== confirmSlug.trim()) {
+      throw new Error('El slug de confirmación no coincide con el evento.');
+    }
+
+    const ocultarResultados = opts?.ocultar_resultados ?? true;
+    const reiniciarWhatsapp = opts?.reiniciar_whatsapp ?? false;
+
+    // 1. Intentar vía RPC atómica `reiniciar_urna_evento`
+    const { data: rpcData, error: rpcError } = await supabase.rpc(
+      'reiniciar_urna_evento',
+      {
+        p_evento_id: eventoId,
+        p_ocultar_resultados: ocultarResultados,
+        p_reiniciar_whatsapp: reiniciarWhatsapp,
+      },
+    );
+
+    if (!rpcError && rpcData) {
+      const payload = rpcData as {
+        votos_eliminados?: number;
+        miembros_reiniciados?: number;
+      };
+      return {
+        ok: true,
+        votos_eliminados: payload.votos_eliminados ?? 0,
+        miembros_reiniciados: payload.miembros_reiniciados ?? 0,
+        modo: 'rpc',
+      };
+    }
+
+    // 2. Fallback directo con service_role si la RPC aún no ha sido creada en Supabase
+    const rpcMissing =
+      rpcError?.code === '42883' ||
+      rpcError?.code === 'PGRST202' ||
+      Boolean(rpcError?.message?.includes('reiniciar_urna_evento'));
+
+    if (!rpcMissing && rpcError) {
+      throw rpcError;
+    }
+
+    const { data: cats, error: catsError } = await supabase
+      .from('categorias')
+      .select('id')
+      .eq('evento_id', eventoId);
+
+    if (catsError) throw catsError;
+
+    const catIds = (cats ?? []).map((c) => c.id as string);
+    let votosEliminados = 0;
+
+    if (catIds.length > 0) {
+      const { count, error: delError } = await supabase
+        .from('votos')
+        .delete({ count: 'exact' })
+        .in('categoria_id', catIds);
+
+      if (delError) throw delError;
+      votosEliminados = count ?? 0;
+    }
+
+    const miembroPatch: Record<string, unknown> = { ha_votado: false };
+    if (reiniciarWhatsapp) {
+      miembroPatch.whatsapp_enviado = false;
+    }
+
+    const { count: miembrosCount, error: updError } = await supabase
+      .from('miembros_evento')
+      .update(miembroPatch, { count: 'exact' })
+      .eq('evento_id', eventoId);
+
+    if (updError) throw updError;
+
+    if (ocultarResultados) {
+      const { error: evUpdError } = await supabase
+        .from('eventos')
+        .update({ resultados_publicos: false })
+        .eq('id', eventoId);
+
+      if (evUpdError) throw evUpdError;
+    }
+
+    return {
+      ok: true,
+      votos_eliminados: votosEliminados,
+      miembros_reiniciados: miembrosCount ?? 0,
+      modo: 'directo',
+    };
+  },
+
+  async eliminarEvento(
+    eventoId: string,
+    confirmSlug: string,
+  ): Promise<EliminarEventoResult> {
+    const supabase = getSupabaseAdminClient();
+    const { data: evento, error: eventoError } = await supabase
+      .from('eventos')
+      .select('id, slug')
+      .eq('id', eventoId)
+      .maybeSingle();
+
+    if (eventoError) throw eventoError;
+    if (!evento) {
+      throw new Error('El evento solicitado no existe.');
+    }
+    if (evento.slug !== confirmSlug.trim()) {
+      throw new Error('El slug de confirmación no coincide con el evento.');
+    }
+
+    // 1. Recopilar todas las URLs de fotos ANTES del DELETE CASCADE
+    const [miembros, categorias] = await Promise.all([
+      this.listarMiembros(eventoId),
+      this.listarCategoriasConOpciones(eventoId),
+    ]);
+
+    const urls = new Set<string>();
+    const collect = (fotoUrl: string | null, galeria: Array<{ url: string }>) => {
+      if (fotoUrl?.trim()) urls.add(fotoUrl.trim());
+      for (const item of galeria ?? []) {
+        if (item?.url?.trim()) urls.add(item.url.trim());
+      }
+    };
+
+    for (const m of miembros) {
+      collect(m.foto_url, m.galeria_fotos);
+    }
+    for (const cat of categorias) {
+      for (const op of cat.opciones) {
+        collect(op.foto_url, op.galeria_fotos);
+      }
+    }
+
+    // 2. Eliminar el evento (ON DELETE CASCADE borra censo, categorías, opciones y votos)
+    const { error: delError } = await supabase
+      .from('eventos')
+      .delete()
+      .eq('id', eventoId);
+
+    if (delError) throw delError;
+
+    // 3. Limpiar archivos huérfanos en Storage (respetando referencias cruzadas de otros eventos)
+    const cleanupResults = await Promise.allSettled(
+      Array.from(urls).map((url) => this.eliminarFotoStorage(url)),
+    );
+    const fotosEliminadas = cleanupResults.filter(
+      (res) => res.status === 'fulfilled' && res.value === true,
+    ).length;
+
+    return {
+      ok: true,
+      fotos_eliminadas: fotosEliminadas,
+    };
+  },
+
+  // ---------------------------------------------------------------------------
+  // Reutilización de censo entre eventos
+  // ---------------------------------------------------------------------------
+  async copiarCensoDesdeEvento(
+    origenEventoId: string,
+    destinoEventoId: string,
+    incluirFotos = true,
+  ): Promise<CopiarCensoResult> {
+    if (origenEventoId === destinoEventoId) {
+      throw new Error('Selecciona un evento origen distinto al evento actual.');
+    }
+
+    const [origen, destino] = await Promise.all([
+      this.listarMiembros(origenEventoId),
+      this.listarMiembros(destinoEventoId),
+    ]);
+
+    if (origen.length === 0) {
+      return { ok: true, importados: 0, omitidos_duplicados: 0 };
+    }
+
+    const normalizeKey = (name: string) =>
+      name.trim().toLowerCase().replace(/\s+/g, ' ');
+    const existingNames = new Set(destino.map((m) => normalizeKey(m.nombre)));
+
+    const payload = [];
+    let omitidos = 0;
+
+    for (const m of origen) {
+      const key = normalizeKey(m.nombre);
+      if (existingNames.has(key)) {
+        omitidos++;
+        continue;
+      }
+      existingNames.add(key);
+
+      payload.push({
+        evento_id: destinoEventoId,
+        nombre: m.nombre.trim(),
+        telefono: m.telefono?.trim() || null,
+        bio_base: incluirFotos ? m.bio_base : null,
+        foto_url: incluirFotos ? m.foto_url : null,
+        galeria_fotos: incluirFotos ? (m.galeria_fotos ?? []) : [],
+        puede_votar: m.puede_votar,
+        es_elegible: m.es_elegible,
+        whatsapp_enviado: false,
+        ha_votado: false,
+      });
+    }
+
+    if (payload.length === 0) {
+      return { ok: true, importados: 0, omitidos_duplicados: omitidos };
+    }
+
+    const supabase = getSupabaseAdminClient();
+    const { data, error } = await supabase
+      .from('miembros_evento')
+      .insert(payload)
+      .select('id');
+
+    if (error) throw error;
+
+    return {
+      ok: true,
+      importados: data?.length ?? payload.length,
+      omitidos_duplicados: omitidos,
     };
   },
 };

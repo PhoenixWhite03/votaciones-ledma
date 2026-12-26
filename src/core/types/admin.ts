@@ -58,6 +58,29 @@ export interface OrdenPresentacionItem {
   incluir_en_presentacion: boolean;
 }
 
+export interface ReiniciarUrnaInput {
+  ocultar_resultados?: boolean;
+  reiniciar_whatsapp?: boolean;
+}
+
+export interface ReiniciarUrnaResult {
+  ok: boolean;
+  votos_eliminados: number;
+  miembros_reiniciados: number;
+  modo: 'rpc' | 'directo';
+}
+
+export interface EliminarEventoResult {
+  ok: boolean;
+  fotos_eliminadas: number;
+}
+
+export interface CopiarCensoResult {
+  ok: boolean;
+  importados: number;
+  omitidos_duplicados: number;
+}
+
 export type ActualizarCategoriaInput = Partial<Omit<CrearCategoriaInput, 'evento_id'>>;
 
 export interface CrearOpcionInput {

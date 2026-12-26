@@ -879,6 +879,57 @@ GRANT EXECUTE ON FUNCTION public.registrar_boleta_completa(TEXT, JSONB) TO anon,
 REVOKE ALL ON FUNCTION public.obtener_resultados_evento(TEXT, BOOLEAN) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.obtener_resultados_evento(TEXT, BOOLEAN) TO anon, authenticated, service_role;
 
+-- 6.5 Reinicio atómico de urna (solo backend SSR / service_role)
+-- Elimina votos del evento y restablece `ha_votado = false` conservando censo,
+-- fotos y categorías configuradas.
+CREATE OR REPLACE FUNCTION public.reiniciar_urna_evento(
+  p_evento_id          UUID,
+  p_ocultar_resultados BOOLEAN DEFAULT true,
+  p_reiniciar_whatsapp BOOLEAN DEFAULT false
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_votos_eliminados     INT := 0;
+  v_miembros_reiniciados INT := 0;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.eventos e WHERE e.id = p_evento_id) THEN
+    RAISE EXCEPTION 'El evento solicitado no existe.' USING ERRCODE = 'P0002';
+  END IF;
+
+  DELETE FROM public.votos
+  WHERE categoria_id IN (
+    SELECT c.id FROM public.categorias c WHERE c.evento_id = p_evento_id
+  );
+  GET DIAGNOSTICS v_votos_eliminados = ROW_COUNT;
+
+  UPDATE public.miembros_evento
+  SET
+    ha_votado = false,
+    whatsapp_enviado = CASE WHEN p_reiniciar_whatsapp THEN false ELSE whatsapp_enviado END
+  WHERE evento_id = p_evento_id;
+  GET DIAGNOSTICS v_miembros_reiniciados = ROW_COUNT;
+
+  IF p_ocultar_resultados THEN
+    UPDATE public.eventos
+    SET resultados_publicos = false
+    WHERE id = p_evento_id;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'votos_eliminados', v_votos_eliminados,
+    'miembros_reiniciados', v_miembros_reiniciados
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.reiniciar_urna_evento(UUID, BOOLEAN, BOOLEAN) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.reiniciar_urna_evento(UUID, BOOLEAN, BOOLEAN) TO service_role;
+
 -- ----------------------------------------------------------------------------
 -- 7. PUBLICACIÓN REALTIME (SUPABASE REALTIME)
 -- ----------------------------------------------------------------------------

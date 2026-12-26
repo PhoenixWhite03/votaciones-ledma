@@ -9,9 +9,29 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 
   try {
     const body = (await request.json()) as {
+      action?: string;
+      origen_evento_id?: string;
+      destino_evento_id?: string;
+      incluir_fotos?: boolean;
       evento_id?: string;
       rows?: ImportacionMiembroInput[];
     };
+
+    if (body.action === 'copy_from_event') {
+      if (!body.origen_evento_id || !body.destino_evento_id) {
+        return jsonResponse(
+          { error: 'Se requieren origen_evento_id y destino_evento_id.' },
+          400,
+        );
+      }
+
+      const result = await adminService.copiarCensoDesdeEvento(
+        body.origen_evento_id,
+        body.destino_evento_id,
+        body.incluir_fotos ?? true,
+      );
+      return jsonResponse(result, 201);
+    }
 
     if (!body.evento_id || !Array.isArray(body.rows) || body.rows.length === 0) {
       return jsonResponse(

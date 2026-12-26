@@ -11,8 +11,9 @@ import { CategoriesTab } from './CategoriesTab';
 import { CensusTab } from './CensusTab';
 import { CeremonyTab } from './CeremonyTab';
 import { QuorumResultsTab } from './QuorumResultsTab';
+import { SettingsTab } from './SettingsTab';
 
-type AdminTab = 'censo' | 'cargos' | 'quorum' | 'ceremonia';
+type AdminTab = 'censo' | 'cargos' | 'quorum' | 'ceremonia' | 'configuracion';
 
 export interface AdminAppProps {
   initialData: AdminDashboardData;
@@ -252,6 +253,7 @@ export function AdminApp({ initialData, siteUrl }: AdminAppProps) {
                 { id: 'cargos', label: `02 // CARGOS Y ENCUESTAS (${data.categorias.length})` },
                 { id: 'quorum', label: '03 // QUÓRUM Y ESCRUTINIO' },
                 { id: 'ceremonia', label: '04 // CEREMONIA' },
+                { id: 'configuracion', label: '05 // CONFIGURACIÓN' },
               ] as const
             ).map((item) => {
               const active = tab === item.id;
@@ -277,6 +279,7 @@ export function AdminApp({ initialData, siteUrl }: AdminAppProps) {
             {tab === 'censo' && (
               <CensusTab
                 evento={evento}
+                eventos={data.eventos}
                 miembros={data.miembros}
                 siteUrl={siteUrl}
                 onRefresh={() => refresh(evento.id)}
@@ -304,6 +307,20 @@ export function AdminApp({ initialData, siteUrl }: AdminAppProps) {
                 evento={evento}
                 categorias={data.categorias}
                 onRefresh={() => refresh(evento.id)}
+              />
+            )}
+            {tab === 'configuracion' && (
+              <SettingsTab
+                evento={evento}
+                miembros={data.miembros}
+                categorias={data.categorias}
+                resultados={data.resultados}
+                onRefresh={() => refresh(evento.id)}
+                onDeleted={async () => {
+                  setTab('censo');
+                  const next = await adminApiClient.getDashboard(null);
+                  setData(next);
+                }}
               />
             )}
           </main>

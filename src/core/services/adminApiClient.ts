@@ -11,15 +11,19 @@ import type {
   AdminDashboardData,
   Categoria,
   CategoriaConOpciones,
+  CopiarCensoResult,
   CrearCategoriaInput,
   CrearEventoInput,
   CrearOpcionInput,
+  EliminarEventoResult,
   Evento,
   ImportacionMiembroInput,
   MiembroEvento,
   Opcion,
   OrdenPresentacionItem,
   PresentacionData,
+  ReiniciarUrnaInput,
+  ReiniciarUrnaResult,
 } from '../types';
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -188,5 +192,39 @@ export const adminApiClient = {
       `/api/admin/presentacion?slug=${encodeURIComponent(slug)}`,
       { method: 'GET' },
     );
+  },
+
+  async resetEventoUrna(
+    id: string,
+    confirmSlug: string,
+    opts?: ReiniciarUrnaInput,
+  ): Promise<ReiniciarUrnaResult> {
+    return requestJson('/api/admin/eventos-reset', {
+      method: 'POST',
+      body: JSON.stringify({ id, confirmSlug, ...opts }),
+    });
+  },
+
+  async deleteEvento(id: string, confirmSlug: string): Promise<EliminarEventoResult> {
+    return requestJson('/api/admin/eventos', {
+      method: 'DELETE',
+      body: JSON.stringify({ id, confirmSlug }),
+    });
+  },
+
+  async copyCensusFromEvent(
+    origenEventoId: string,
+    destinoEventoId: string,
+    incluirFotos = true,
+  ): Promise<CopiarCensoResult> {
+    return requestJson('/api/admin/miembros', {
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'copy_from_event',
+        origen_evento_id: origenEventoId,
+        destino_evento_id: destinoEventoId,
+        incluir_fotos: incluirFotos,
+      }),
+    });
   },
 };

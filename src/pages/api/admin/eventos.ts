@@ -44,3 +44,27 @@ export const PATCH: APIRoute = async ({ request, cookies }) => {
     return jsonResponse({ error: extractErrorMessage(err) }, 400);
   }
 };
+
+export const DELETE: APIRoute = async ({ request, cookies }) => {
+  const denied = await requireAdmin(cookies);
+  if (denied) return denied;
+
+  try {
+    const body = (await request.json().catch(() => ({}))) as {
+      id?: string;
+      confirmSlug?: string;
+    };
+
+    if (!body.id || !body.confirmSlug?.trim()) {
+      return jsonResponse(
+        { error: 'Se requiere id y confirmSlug para eliminar el evento.' },
+        400,
+      );
+    }
+
+    const result = await adminService.eliminarEvento(body.id, body.confirmSlug);
+    return jsonResponse(result);
+  } catch (err) {
+    return jsonResponse({ error: extractErrorMessage(err) }, 400);
+  }
+};

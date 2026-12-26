@@ -1,15 +1,30 @@
 /**
- * Helpers puros para importación masiva del censo y exportación CSV del escrutinio.
+ * Helpers puros para importación masiva del censo y exportación CSV
+ * (escrutinio y censo reutilizable entre eventos).
  */
 
-import type { ImportacionMiembroInput, ResultadoEvento } from '../types';
+import type {
+  ImportacionMiembroInput,
+  MiembroEvento,
+  ResultadoEvento,
+} from '../types';
+
+function parseBooleanCell(raw: string | undefined, fallback: boolean): boolean {
+  if (!raw) return fallback;
+  const normalized = raw.trim().toLowerCase();
+  if (/^(true|si|sí|yes|1|s)$/.test(normalized)) return true;
+  if (/^(false|no|0|n)$/.test(normalized)) return false;
+  return fallback;
+}
 
 /**
- * Parsea un bloque pegado de líneas `Nombre, Telefono` (acepta `,`, `;` o tabulador).
- * Ignora líneas vacías y una cabecera opcional `nombre,telefono`.
+ * Parsea un bloque pegado o archivo CSV de miembros:
+ * soporta `Nombre, Telefono` y columnas opcionales `PuedeVotar, EsElegible`
+ * (acepta `,`, `;` o tabulador, con o sin cabecera y BOM UTF-8).
  */
 export function parseBulkMembers(rawText: string): ImportacionMiembroInput[] {
-  const lines = rawText
+  const cleaned = rawText.replace(/^\uFEFF/, '');
+  const lines = cleaned
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean);
@@ -23,7 +38,9 @@ export function parseBulkMembers(rawText: string): ImportacionMiembroInput[] {
       : line.includes(';')
         ? ';'
         : ',';
-    const parts = line.split(separator).map((p) => p.trim().replace(/^["']|["']$/g, ''));
+    const parts = line
+      .split(separator)
+      .map((p) => p.trim().replace(/^["']|["']$/g, '').replace(/""/g, '"'));
     const nombre = parts[0] ?? '';
     const telefono = parts[1] ? parts[1].replace(/[^\d+]/g, '') || null : null;
 
@@ -33,7 +50,7 @@ export function parseBulkMembers(rawText: string): ImportacionMiembroInput[] {
     if (
       i === 0 &&
       /^nombre/i.test(nombre) &&
-      (!telefono || /^(tel|phone|cel|whats)/i.test(parts[1] ?? ''))
+      (!parts[1] || /^(tel|phone|cel|whats)/i.test(parts[1]))
     ) {
       continue;
     }
@@ -41,8 +58,8 @@ export function parseBulkMembers(rawText: string): ImportacionMiembroInput[] {
     parsed.push({
       nombre,
       telefono,
-      puede_votar: true,
-      es_elegible: true,
+      puede_votar: parseBooleanCell(parts[2], true),
+      es_elegible: parseBooleanCell(parts[3], true),
     });
   }
 
@@ -55,6 +72,24 @@ function escapeCsvCell(value: string | number | null | undefined): string {
     return `"${str.replace(/"/g, '""')}"`;
   }
   return str;
+}
+
+/**
+ * Exporta el censo de un evento en formato CSV directamente re-importable
+ * en otros eventos (`Nombre,Telefono,PuedeVotar,EsElegible`).
+ */
+export function exportCensusToCsv(miembros: MiembroEvento[]): string {
+  const rows: string[][] = [
+    ['Nombre', 'Telefono', 'PuedeVotar', 'EsElegible'],
+    ...miembros.map((m) => [
+      m.nombre,
+      m.telefono ?? '',
+      m.puede_votar ? 'SI' : 'NO',
+      m.es_elegible ? 'SI' : 'NO',
+    ]),
+  ];
+
+  return '\uFEFF' + rows.map((r) => r.map(escapeCsvCell).join(',')).join('\r\n');
 }
 
 /**
