@@ -18,6 +18,10 @@ import type {
   ImportacionMiembroInput,
   MiembroEvento,
   Opcion,
+  OrdenPresentacionItem,
+  PresentacionCandidato,
+  PresentacionCategoria,
+  PresentacionData,
   ResultadoEvento,
 } from '../types';
 import { normalizeGaleriaFotos, syncPrincipalFotoUrl } from '../utils/photos';
@@ -242,6 +246,9 @@ export const adminService = {
     const categorias = (data ?? []) as Array<CategoriaConOpciones & { opciones?: Opcion[] }>;
     return categorias.map((cat) => ({
       ...cat,
+      incluir_en_presentacion: cat.incluir_en_presentacion ?? true,
+      orden_presentacion:
+        typeof cat.orden_presentacion === 'number' ? cat.orden_presentacion : cat.orden,
       opciones: [...(cat.opciones ?? [])]
         .map(normalizeOpcion)
         .sort((a, b) => a.orden - b.orden),
@@ -265,6 +272,8 @@ export const adminService = {
         descripcion: input.descripcion?.trim() || null,
         funciones_detalladas: input.funciones_detalladas?.trim() || null,
         permite_voto_blanco: permiteBlanco,
+        incluir_en_presentacion: input.incluir_en_presentacion ?? true,
+        orden_presentacion: input.orden_presentacion ?? input.orden,
       })
       .select('*')
       .single();
@@ -312,6 +321,12 @@ export const adminService = {
     }
     if (typeof patch.permite_voto_blanco === 'boolean') {
       payload.permite_voto_blanco = patch.permite_voto_blanco;
+    }
+    if (typeof patch.incluir_en_presentacion === 'boolean') {
+      payload.incluir_en_presentacion = patch.incluir_en_presentacion;
+    }
+    if (typeof patch.orden_presentacion === 'number') {
+      payload.orden_presentacion = patch.orden_presentacion;
     }
 
     const { data, error } = await supabase
@@ -583,6 +598,214 @@ export const adminService = {
       miembros,
       categorias,
       resultados,
+    };
+  },
+
+  async actualizarConfigPresentacion(items: OrdenPresentacionItem[]): Promise<void> {
+    const supabase = getSupabaseAdminClient();
+    const updates = items.map((item) =>
+      supabase
+        .from('categorias')
+        .update({
+          orden_presentacion: item.orden_presentacion,
+          incluir_en_presentacion: item.incluir_en_presentacion,
+        })
+        .eq('id', item.id),
+    );
+
+    const results = await Promise.all(updates);
+    const failed = results.find((res) => res.error);
+    if (failed?.error) throw failed.error;
+  },
+
+  /**
+   * Obtiene el escrutinio completo para la ceremonia privada `/admin/presentacion/[slug]`,
+   * enriqueciendo `galeria_fotos` desde `opciones` y `miembros_evento` sin alterar las RPCs públicas.
+   */
+  async getPresentacionData(slug: string): Promise<PresentacionData | null> {
+    const supabase = getSupabaseAdminClient();
+    const { data: eventoRaw, error: eventoError } = await supabase
+      .from('eventos')
+      .select('id, slug, titulo, descripcion, activo, resultados_publicos')
+      .eq('slug', slug.trim())
+      .maybeSingle();
+
+    if (eventoError) throw eventoError;
+    if (!eventoRaw) return null;
+
+    const evento = eventoRaw as Pick<
+      Evento,
+      'id' | 'slug' | 'titulo' | 'descripcion' | 'activo' | 'resultados_publicos'
+    >;
+
+    const [resultados, categoriasDb, miembros] = await Promise.all([
+      this.getResultadosAdmin(evento.slug),
+      this.listarCategoriasConOpciones(evento.id),
+      this.listarMiembros(evento.id),
+    ]);
+
+    const miembrosById = new Map(miembros.map((m) => [m.id, m]));
+    const resultadosByCatId = new Map(
+      resultados.categorias.map((rc) => [rc.categoria_id, rc]),
+    );
+
+    const ordenadas = [...categoriasDb]
+      .filter((cat) => cat.incluir_en_presentacion !== false)
+      .sort((a, b) => {
+        const diff = a.orden_presentacion - b.orden_presentacion;
+        return diff !== 0 ? diff : a.orden - b.orden;
+      });
+
+    const categorias: PresentacionCategoria[] = ordenadas.map((cat) => {
+      const resCat = resultadosByCatId.get(cat.id);
+      const totalVotos = resCat?.total_votos ?? 0;
+      const votosBlanco = resCat?.votos_blanco ?? 0;
+
+      if (cat.modo_votacion === 'oficial') {
+        const opcionesById = new Map(cat.opciones.map((o) => [o.id, o]));
+        const statsByOpcionId = new Map(
+          (resCat?.opciones ?? []).map((o) => [o.opcion_id, o]),
+        );
+
+        const enriched: PresentacionCandidato[] = cat.opciones.map((op) => {
+          const stat = statsByOpcionId.get(op.id);
+          const miembro = op.miembro_id ? miembrosById.get(op.miembro_id) : undefined;
+          const galeria =
+            op.galeria_fotos.length > 0
+              ? op.galeria_fotos
+              : miembro?.galeria_fotos ?? [];
+          const fotoUrl = op.foto_url ?? miembro?.foto_url ?? null;
+
+          return {
+            id: op.id,
+            miembro_id: op.miembro_id,
+            nombre: op.nombre,
+            detalle: op.detalle,
+            foto_url: fotoUrl,
+            galeria_fotos: normalizeGaleriaFotos(galeria, fotoUrl),
+            es_voto_blanco: op.es_voto_blanco,
+            orden: op.orden,
+            votos: stat?.votos ?? 0,
+            porcentaje: stat?.porcentaje ?? 0,
+          };
+        });
+
+        // Fallback por si alguna opción existiera solo en el resultado de RPC
+        for (const stat of resCat?.opciones ?? []) {
+          if (!opcionesById.has(stat.opcion_id)) {
+            enriched.push({
+              id: stat.opcion_id,
+              miembro_id: stat.miembro_id,
+              nombre: stat.nombre,
+              detalle: null,
+              foto_url: stat.foto_url,
+              galeria_fotos: normalizeGaleriaFotos([], stat.foto_url),
+              es_voto_blanco: stat.es_voto_blanco,
+              orden: stat.es_voto_blanco ? 99 : 50,
+              votos: stat.votos,
+              porcentaje: stat.porcentaje,
+            });
+          }
+        }
+
+        // Anti-spoiler: Paso 2 respeta estrictamente el orden original de la boleta sin Voto en Blanco
+        const postuladosEscena = enriched
+          .filter((item) => !item.es_voto_blanco)
+          .sort((a, b) => a.orden - b.orden || a.nombre.localeCompare(b.nombre, 'es'));
+
+        // Desglose y evaluación real de ganador: máximo real primero (incluyendo Voto en Blanco)
+        const resultadosOrdenados = [...enriched].sort((a, b) => {
+          if (b.votos !== a.votos) return b.votos - a.votos;
+          if (a.es_voto_blanco !== b.es_voto_blanco) return a.es_voto_blanco ? 1 : -1;
+          return a.orden - b.orden || a.nombre.localeCompare(b.nombre, 'es');
+        });
+
+        return {
+          categoria_id: cat.id,
+          orden: cat.orden,
+          orden_presentacion: cat.orden_presentacion,
+          incluir_en_presentacion: cat.incluir_en_presentacion,
+          modo_votacion: cat.modo_votacion,
+          etiqueta_tipo: cat.etiqueta_tipo,
+          titulo: cat.titulo,
+          descripcion: cat.descripcion,
+          total_votos: totalVotos,
+          votos_blanco: votosBlanco,
+          postulados_escena: postuladosEscena,
+          resultados: resultadosOrdenados,
+        };
+      }
+
+      // Modo encuesta_nominacion (Opción A: Paso 2 = Top 5 en orden alfabético sin cifras)
+      const nominados: PresentacionCandidato[] = (resCat?.nominaciones ?? []).map(
+        (nom, idx) => {
+          const miembro = miembrosById.get(nom.miembro_id);
+          const fotoUrl = miembro?.foto_url ?? nom.foto_url ?? null;
+          return {
+            id: nom.miembro_id,
+            miembro_id: nom.miembro_id,
+            nombre: nom.nombre,
+            detalle: miembro?.bio_base ?? null,
+            foto_url: fotoUrl,
+            galeria_fotos: normalizeGaleriaFotos(miembro?.galeria_fotos, fotoUrl),
+            es_voto_blanco: false,
+            orden: idx + 1,
+            votos: nom.votos,
+            porcentaje: nom.porcentaje,
+          };
+        },
+      );
+
+      const top5Escena = [...nominados]
+        .sort((a, b) => b.votos - a.votos || a.nombre.localeCompare(b.nombre, 'es'))
+        .slice(0, 5)
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+
+      const resultadosEncuesta: PresentacionCandidato[] = [...nominados];
+      if (votosBlanco > 0) {
+        const pctBlanco =
+          totalVotos > 0 ? Number(((votosBlanco * 100) / totalVotos).toFixed(2)) : 0;
+        resultadosEncuesta.push({
+          id: `${cat.id}-sin-sugerencia`,
+          miembro_id: null,
+          nombre: 'Sin sugerencia',
+          detalle: 'Abstención consultiva',
+          foto_url: null,
+          galeria_fotos: [],
+          es_voto_blanco: true,
+          orden: 999,
+          votos: votosBlanco,
+          porcentaje: pctBlanco,
+        });
+      }
+
+      resultadosEncuesta.sort((a, b) => {
+        if (b.votos !== a.votos) return b.votos - a.votos;
+        if (a.es_voto_blanco !== b.es_voto_blanco) return a.es_voto_blanco ? 1 : -1;
+        return a.nombre.localeCompare(b.nombre, 'es');
+      });
+
+      return {
+        categoria_id: cat.id,
+        orden: cat.orden,
+        orden_presentacion: cat.orden_presentacion,
+        incluir_en_presentacion: cat.incluir_en_presentacion,
+        modo_votacion: cat.modo_votacion,
+        etiqueta_tipo: cat.etiqueta_tipo,
+        titulo: cat.titulo,
+        descripcion: cat.descripcion,
+        total_votos: totalVotos,
+        votos_blanco: votosBlanco,
+        postulados_escena: top5Escena,
+        resultados: resultadosEncuesta,
+      };
+    });
+
+    return {
+      evento,
+      quorum: resultados.quorum,
+      categorias,
+      generated_at: new Date().toISOString(),
     };
   },
 };

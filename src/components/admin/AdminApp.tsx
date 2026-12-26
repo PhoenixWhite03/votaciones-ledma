@@ -9,9 +9,10 @@ import type { AdminDashboardData } from '@core/types';
 import { adminApiClient } from '@core/services/adminApiClient';
 import { CategoriesTab } from './CategoriesTab';
 import { CensusTab } from './CensusTab';
+import { CeremonyTab } from './CeremonyTab';
 import { QuorumResultsTab } from './QuorumResultsTab';
 
-type AdminTab = 'censo' | 'cargos' | 'quorum';
+type AdminTab = 'censo' | 'cargos' | 'quorum' | 'ceremonia';
 
 export interface AdminAppProps {
   initialData: AdminDashboardData;
@@ -250,6 +251,7 @@ export function AdminApp({ initialData, siteUrl }: AdminAppProps) {
                 { id: 'censo', label: `01 // CENSO (${data.miembros.length})` },
                 { id: 'cargos', label: `02 // CARGOS Y ENCUESTAS (${data.categorias.length})` },
                 { id: 'quorum', label: '03 // QUÓRUM Y ESCRUTINIO' },
+                { id: 'ceremonia', label: '04 // CEREMONIA' },
               ] as const
             ).map((item) => {
               const active = tab === item.id;
@@ -294,6 +296,13 @@ export function AdminApp({ initialData, siteUrl }: AdminAppProps) {
                 miembros={data.miembros}
                 resultados={data.resultados}
                 refreshing={refreshing}
+                onRefresh={() => refresh(evento.id)}
+              />
+            )}
+            {tab === 'ceremonia' && (
+              <CeremonyTab
+                evento={evento}
+                categorias={data.categorias}
                 onRefresh={() => refresh(evento.id)}
               />
             )}

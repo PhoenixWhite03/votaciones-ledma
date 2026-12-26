@@ -9,7 +9,7 @@
 -- ----------------------------------------------------------------------------
 -- 1. EXTENSIONES Y FUNCIONES UTILITARIAS
 -- ----------------------------------------------------------------------------
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE EXTENSION IF NOT EXISTS pgcrypto SCHEMA extensions;
 
 -- Mantiene updated_at actualizado automáticamente
 CREATE OR REPLACE FUNCTION public.set_updated_at()
@@ -28,7 +28,7 @@ CREATE OR REPLACE FUNCTION public.generar_codigo_miembro()
 RETURNS VARCHAR(6)
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_alfabeto CONSTANT TEXT := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -44,7 +44,7 @@ BEGIN
       RAISE EXCEPTION 'No se pudo generar un código único de 6 caracteres tras 100 intentos.';
     END IF;
 
-    v_bytes  := gen_random_bytes(6);
+    v_bytes  := extensions.gen_random_bytes(6);
     v_codigo := '';
 
     FOR v_i IN 0..5 LOOP
@@ -136,9 +136,11 @@ CREATE TABLE IF NOT EXISTS public.categorias (
   etiqueta_tipo        TEXT        NOT NULL DEFAULT 'ELECCIÓN OFICIAL',
   titulo               TEXT        NOT NULL CHECK (char_length(btrim(titulo)) > 0),
   descripcion          TEXT        NULL,
-  funciones_detalladas TEXT        NULL,
-  permite_voto_blanco  BOOLEAN     NOT NULL DEFAULT true,
-  created_at           TIMESTAMPTZ NOT NULL DEFAULT timezone('utc', now())
+  funciones_detalladas    TEXT        NULL,
+  permite_voto_blanco     BOOLEAN     NOT NULL DEFAULT true,
+  incluir_en_presentacion BOOLEAN     NOT NULL DEFAULT true,
+  orden_presentacion      INTEGER     NOT NULL DEFAULT 1,
+  created_at              TIMESTAMPTZ NOT NULL DEFAULT timezone('utc', now())
 );
 
 -- 2.4 Opciones (postulados en votación oficial + voto en blanco)
@@ -178,6 +180,20 @@ ALTER TABLE public.miembros_evento
 ALTER TABLE public.opciones
   ADD COLUMN IF NOT EXISTS galeria_fotos JSONB NOT NULL DEFAULT '[]'::jsonb;
 
+ALTER TABLE public.categorias
+  ADD COLUMN IF NOT EXISTS incluir_en_presentacion BOOLEAN NOT NULL DEFAULT true;
+
+ALTER TABLE public.categorias
+  ADD COLUMN IF NOT EXISTS orden_presentacion INTEGER;
+
+UPDATE public.categorias
+  SET orden_presentacion = orden
+  WHERE orden_presentacion IS NULL;
+
+ALTER TABLE public.categorias
+  ALTER COLUMN orden_presentacion SET DEFAULT 1,
+  ALTER COLUMN orden_presentacion SET NOT NULL;
+
 -- ----------------------------------------------------------------------------
 -- 3. ÍNDICES Y RESTRICCIONES ÚNICAS PARCIALES
 -- ----------------------------------------------------------------------------
@@ -200,6 +216,9 @@ CREATE INDEX IF NOT EXISTS idx_miembros_evento_votantes
 
 CREATE INDEX IF NOT EXISTS idx_categorias_evento_orden
   ON public.categorias (evento_id, orden);
+
+CREATE INDEX IF NOT EXISTS idx_categorias_evento_orden_presentacion
+  ON public.categorias (evento_id, orden_presentacion);
 
 CREATE INDEX IF NOT EXISTS idx_opciones_categoria_orden
   ON public.opciones (categoria_id, orden);

@@ -24,3 +24,6 @@ export type { ResultsBoardProps } from './ResultsBoard';
 
 export { VotingExperience } from './VotingExperience';
 export type { VotingExperienceProps } from './VotingExperience';
+
+export { CeremonyStage } from './CeremonyStage';
+export type { CeremonyStageProps } from './CeremonyStage';

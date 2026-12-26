@@ -18,6 +18,8 @@ import type {
   ImportacionMiembroInput,
   MiembroEvento,
   Opcion,
+  OrdenPresentacionItem,
+  PresentacionData,
 } from '../types';
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -172,5 +174,19 @@ export const adminApiClient = {
       method: 'DELETE',
       body: JSON.stringify({ url }),
     });
+  },
+
+  async updatePresentationOrder(items: OrdenPresentacionItem[]): Promise<{ ok: boolean }> {
+    return requestJson('/api/admin/presentacion', {
+      method: 'PATCH',
+      body: JSON.stringify({ items }),
+    });
+  },
+
+  async getPresentationData(slug: string): Promise<PresentacionData> {
+    return requestJson(
+      `/api/admin/presentacion?slug=${encodeURIComponent(slug)}`,
+      { method: 'GET' },
+    );
   },
 };

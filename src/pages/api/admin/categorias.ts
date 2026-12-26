@@ -27,6 +27,13 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       descripcion: body.descripcion ?? null,
       funciones_detalladas: body.funciones_detalladas ?? null,
       permite_voto_blanco: body.permite_voto_blanco ?? true,
+      incluir_en_presentacion: body.incluir_en_presentacion ?? true,
+      orden_presentacion:
+        typeof body.orden_presentacion === 'number'
+          ? body.orden_presentacion
+          : typeof body.orden === 'number'
+            ? body.orden
+            : 1,
     });
 
     return jsonResponse({ categoria }, 201);

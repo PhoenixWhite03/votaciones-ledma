@@ -60,6 +60,8 @@ export interface Categoria {
   descripcion: string | null;
   funciones_detalladas: string | null;
   permite_voto_blanco: boolean;
+  incluir_en_presentacion: boolean;
+  orden_presentacion: number;
   created_at: string;
 }
 
@@ -128,4 +130,42 @@ export interface ResultadoEvento {
   evento: Pick<Evento, 'id' | 'slug' | 'titulo' | 'activo' | 'resultados_publicos'>;
   quorum: ResumenQuorum;
   categorias: ResultadoCategoria[];
+}
+
+export interface PresentacionCandidato {
+  id: string;
+  miembro_id: string | null;
+  nombre: string;
+  detalle: string | null;
+  foto_url: string | null;
+  galeria_fotos: FotoGaleriaItem[];
+  es_voto_blanco: boolean;
+  orden: number;
+  votos: number;
+  porcentaje: number;
+}
+
+export interface PresentacionCategoria {
+  categoria_id: string;
+  orden: number;
+  orden_presentacion: number;
+  incluir_en_presentacion: boolean;
+  modo_votacion: ModoVotacion;
+  etiqueta_tipo: string;
+  titulo: string;
+  descripcion: string | null;
+  total_votos: number;
+  votos_blanco: number;
+  postulados_escena: PresentacionCandidato[];
+  resultados: PresentacionCandidato[];
+}
+
+export interface PresentacionData {
+  evento: Pick<
+    Evento,
+    'id' | 'slug' | 'titulo' | 'descripcion' | 'activo' | 'resultados_publicos'
+  >;
+  quorum: ResumenQuorum;
+  categorias: PresentacionCategoria[];
+  generated_at: string;
 }

@@ -48,6 +48,14 @@ export interface CrearCategoriaInput {
   descripcion?: string | null;
   funciones_detalladas?: string | null;
   permite_voto_blanco?: boolean;
+  incluir_en_presentacion?: boolean;
+  orden_presentacion?: number;
+}
+
+export interface OrdenPresentacionItem {
+  id: string;
+  orden_presentacion: number;
+  incluir_en_presentacion: boolean;
 }
 
 export type ActualizarCategoriaInput = Partial<Omit<CrearCategoriaInput, 'evento_id'>>;

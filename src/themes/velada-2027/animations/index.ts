@@ -15,3 +15,12 @@ export {
   animateResultBars,
   scrollToSection,
 } from './scrollChoreography';
+
+export {
+  animateCeremonyCover,
+  animateCeremonyIntro,
+  animateCeremonyRoster,
+  animateWinnerReveal,
+  animateBreakdownReveal,
+  animateCeremonyFinale,
+} from './ceremonyAnimations';

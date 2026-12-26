@@ -1,0 +1,87 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import {
+  ADMIN_COOKIE_NAME,
+  verifyAdminSessionToken,
+} from '@core/services/adminAuth';
+import { adminService } from '@core/services/adminService';
+import type { PresentacionData } from '@core/types';
+import { CeremonyStage } from '@theme/components';
+
+const token = Astro.cookies.get(ADMIN_COOKIE_NAME)?.value;
+const session = await verifyAdminSessionToken(token).catch(() => null);
+
+if (!session) {
+  return Astro.redirect('/admin');
+}
+
+const { slug = '' } = Astro.params;
+
+let data: PresentacionData | null = null;
+let serverError: string | null = null;
+
+try {
+  data = await adminService.getPresentacionData(slug);
+} catch (err) {
+  serverError =
+    err instanceof Error ? err.message : 'Error cargando los datos de la ceremonia.';
+}
+
+if (!data && !serverError) {
+  Astro.response.status = 404;
+}
+---
+
+<BaseLayout
+  title={
+    data
+      ? `Ceremonia en Vivo // ${data.evento.titulo}`
+      : `Ceremonia // ${slug}`
+  }
+  description="Modo presentación a pantalla completa protegido para administradores."
+>
+  {data && data.categorias.length > 0 ? (
+    <CeremonyStage client:load initialData={data} />
+  ) : (
+    <main class="min-h-dvh flex flex-col justify-between bg-[var(--bg-primary)] px-6 py-10 md:px-12">
+      <header class="flex items-center justify-between">
+        <a
+          href="/admin"
+          class="font-mono-tech text-[11px] text-[var(--text-muted)] hover:text-[var(--accent)]"
+        >
+          ← VOLVER AL PANEL ADMIN
+        </a>
+        <span class="font-mono-tech text-[11px] text-[var(--accent-alt)]">
+          MODO PRESENTACIÓN
+        </span>
+      </header>
+
+      <section class="max-w-3xl mx-auto w-full py-16 space-y-5">
+        <h1 class="font-display text-[clamp(2.8rem,8vw,5.8rem)] leading-[0.9]">
+          {serverError
+            ? 'ERROR CARGANDO CEREMONIA'
+            : !data
+              ? 'EVENTO NO ENCONTRADO'
+              : 'SIN CATEGORÍAS EN EL GUION'}
+        </h1>
+        <p class="text-[var(--text-muted)] leading-relaxed">
+          {serverError
+            ? serverError
+            : !data
+              ? `No existe ningún evento con slug "${slug}".`
+              : 'Activa al menos una categoría en la pestaña "04 // CEREMONIA" del panel administrativo para iniciar la presentación.'}
+        </p>
+        <a
+          href="/admin"
+          class="inline-flex bg-[var(--accent)] text-[var(--accent-ink)] px-6 py-4 font-mono-tech text-xs font-bold"
+        >
+          CONFIGURAR EN /ADMIN
+        </a>
+      </section>
+
+      <footer class="font-mono-tech text-[10px] text-[var(--text-muted)]">
+        VELADA-2027 // PRESENTACIÓN PRIVADA
+      </footer>
+    </main>
+  )}
+</BaseLayout>
