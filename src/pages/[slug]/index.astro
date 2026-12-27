@@ -83,13 +83,16 @@ if (!evento && !loadError) {
           SLUG // {slug}
         </p>
         <h1 class="font-display text-[clamp(2.8rem,9vw,6.5rem)] leading-[0.9]">
-          {loadError ? 'EVENTO NO DISPONIBLE' : 'EVENTO NO ENCONTRADO'}
+          {loadError ? 'EVENTO NO DISPONIBLE' : 'COJELA SUAVE'} {/* EVENTO NO ENCONTRADO */}
         </h1>
         <p class="mt-5 text-[var(--text-muted)] leading-relaxed">
           {loadError
             ? `Verifica las variables PUBLIC_SUPABASE_URL y PUBLIC_SUPABASE_ANON_KEY en tu entorno. (${loadError})`
-            : 'Este evento no existe o la votación se encuentra cerrada actualmente.'}
+            : 'Espera la noche...'} {/* Este evento no existe o la votación se encuentra cerrada actualmente.*/}
         </p>
+        <div class="max-w-full"> {/* Borrar luego */}
+          <div class="w-max tenor-gif-embed" data-postid="17140052" data-share-method="host" data-aspect-ratio="0.975" data-width="100%"><a href="https://tenor.com/view/wait-pascal-rapunzel-chameleon-wait-a-moment-gif-17140052">Wait Pascal GIF</a>from <a href="https://tenor.com/search/wait-gifs">Wait GIFs</a></div> <script type="text/javascript" async src="https://tenor.com/embed.js"></script>
+        </div>
         <div class="mt-8 flex gap-3">
           <a
             href="/"
